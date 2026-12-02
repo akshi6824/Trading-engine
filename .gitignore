@@ -1,0 +1,18 @@
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.env
+
+# React / Node
+Frontend/node_modules/
+Frontend/dist/
+
+# Environment and secrets
+.env.*
+!.env.example
+
+# macOS
+.DS_Store
