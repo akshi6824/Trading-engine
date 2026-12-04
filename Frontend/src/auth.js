@@ -1,119 +1,41 @@
-import {
-  AuthenticationDetails,
-  CognitoUser,
-  CognitoUserAttribute,
-  CognitoUserPool,
-} from "amazon-cognito-identity-js";
+const STORAGE_KEY = "tradex-local-demo-user";
+const LOCAL_DEMO = import.meta.env.VITE_DEMO_MODE !== "false";
 
-const userPool = new CognitoUserPool({
-  UserPoolId: import.meta.env.VITE_COGNITO_USER_POOL_ID,
-  ClientId: import.meta.env.VITE_COGNITO_CLIENT_ID,
-});
-
-function sessionToUser(session) {
-  const idTokenObj = session.getIdToken();
-  const payload = idTokenObj.decodePayload();
-  const rawGroups = payload["cognito:groups"];
-  const groups = Array.isArray(rawGroups)
-    ? rawGroups
-    : rawGroups
-      ? [String(rawGroups)]
-      : [];
-
+function makeUser(email) {
+  const cleanEmail = email.trim().toLowerCase();
+  const role = cleanEmail === "organizer@tradex.test" ? "organizer" : "participant";
+  const token = `demo:${cleanEmail}:${role}`;
   return {
-    idToken: idTokenObj.getJwtToken(),
-    email: payload.email || payload["cognito:username"] || payload.sub,
-    sub: payload.sub,
-    groups,
+    idToken: token,
+    email: cleanEmail,
+    sub: cleanEmail,
+    groups: role === "organizer" ? ["Organizers"] : [],
   };
 }
 
-export function getCurrentSession() {
-  return new Promise((resolve) => {
-    const cognitoUser = userPool.getCurrentUser();
-    if (!cognitoUser) {
-      resolve(null);
-      return;
-    }
-
-    cognitoUser.getSession((err, session) => {
-      if (err || !session || !session.isValid()) {
-        resolve(null);
-        return;
-      }
-      resolve(sessionToUser(session));
-    });
-  });
+export async function getCurrentSession() {
+  if (!LOCAL_DEMO) return null;
+  const saved = localStorage.getItem(STORAGE_KEY);
+  if (!saved) return null;
+  try { return JSON.parse(saved); } catch { return null; }
 }
 
-export function signIn(email, password) {
-  return new Promise((resolve, reject) => {
-    const cleanEmail = email.trim();
-    const cognitoUser = new CognitoUser({
-      Username: cleanEmail,
-      Pool: userPool,
-    });
-    const authDetails = new AuthenticationDetails({
-      Username: cleanEmail,
-      Password: password,
-    });
-
-    cognitoUser.authenticateUser(authDetails, {
-      onSuccess(session) {
-        resolve(sessionToUser(session));
-      },
-      onFailure(err) {
-        reject(new Error(err.message || "Sign-in failed"));
-      },
-      newPasswordRequired() {
-        reject(
-          new Error(
-            "This account requires a password change in AWS Cognito before signing in."
-          )
-        );
-      },
-    });
-  });
+export async function signIn(email, password) {
+  if (!email.trim() || !password) throw new Error("Enter an email and password.");
+  const user = makeUser(email);
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(user));
+  return user;
 }
 
-export function signUp(email, password) {
-  return new Promise((resolve, reject) => {
-    const cleanEmail = email.trim();
-    const attrs = [
-      new CognitoUserAttribute({ Name: "email", Value: cleanEmail }),
-    ];
-
-    userPool.signUp(cleanEmail, password, attrs, null, (err, result) => {
-      if (err) {
-        reject(new Error(err.message || "Registration failed"));
-        return;
-      }
-      resolve({ userConfirmed: Boolean(result?.userConfirmed) });
-    });
-  });
+export async function signUp(email, password) {
+  if (!email.trim() || !password) throw new Error("Enter an email and password.");
+  return { userConfirmed: true };
 }
 
-export function confirmSignUp(email, code) {
-  return new Promise((resolve, reject) => {
-    const cognitoUser = new CognitoUser({
-      Username: email.trim(),
-      Pool: userPool,
-    });
-
-    cognitoUser.confirmRegistration(code.trim(), true, (err) => {
-      if (err) {
-        reject(new Error(err.message || "Verification failed"));
-        return;
-      }
-      resolve();
-    });
-  });
+export async function confirmSignUp() {
+  return;
 }
 
 export function signOut() {
-  const cognitoUser = userPool.getCurrentUser();
-  if (cognitoUser) {
-    cognitoUser.signOut();
-  }
+  localStorage.removeItem(STORAGE_KEY);
 }
-
