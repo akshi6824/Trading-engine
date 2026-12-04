@@ -625,3 +625,158 @@ td {
     flex-direction: column;
   }
 }
+
+.loading-shell {
+  display: grid;
+  place-items: center;
+}
+
+.auth-wrap {
+  width: min(460px, 92%);
+  margin: 48px auto;
+}
+
+.auth-card {
+  padding: 28px;
+}
+
+.auth-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  margin: 20px 0;
+  padding: 5px;
+  border-radius: 10px;
+  background: #0b1222;
+}
+
+.auth-tabs button {
+  padding: 10px;
+  border: 0;
+  border-radius: 7px;
+  color: #7f8ca7;
+  background: transparent;
+  font-weight: 700;
+}
+
+.auth-tabs button.active {
+  color: #a7f3d0;
+  background: #153c35;
+}
+
+.auth-form {
+  display: flex;
+  flex-direction: column;
+}
+
+.auth-form label {
+  margin: 0 0 8px;
+  color: #aab6cc;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.auth-form input {
+  width: 100%;
+  height: 44px;
+  margin-bottom: 16px;
+  padding: 0 13px;
+  border: 1px solid #2a354c;
+  border-radius: 9px;
+  outline: none;
+  color: #edf2ff;
+  background: #0b1222;
+}
+
+.error-message {
+  margin: 0 0 14px;
+  color: #ffb4c0;
+  font-size: 12px;
+}
+
+.organizer-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-top: 20px;
+  padding: 18px 22px;
+}
+
+.organizer-actions {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.locked-order-card {
+  padding: 18px;
+  border: 1px solid #2a4a48;
+  border-radius: 12px;
+  background: #122326;
+}
+
+.locked-order-card strong {
+  display: block;
+  margin-top: 4px;
+  font-family: "Space Grotesk", sans-serif;
+  font-size: 18px;
+  color: #a7f3d0;
+}
+
+.sealed-box {
+  padding: 26px 18px;
+  border: 1px dashed #2d3a53;
+  border-radius: 12px;
+  text-align: center;
+  background: #0d1424;
+}
+
+.sealed-box p {
+  margin: 8px auto 18px;
+  max-width: 360px;
+  color: #7f8ca7;
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.sealed-counts {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+}
+
+.sealed-counts > div {
+  padding: 12px;
+  border-radius: 10px;
+  background: #131c30;
+}
+
+.sealed-counts span {
+  display: block;
+  font-size: 11px;
+  color: #8c99b4;
+}
+
+.sealed-counts strong {
+  display: block;
+  margin-top: 6px;
+  font-family: "Space Grotesk", sans-serif;
+  font-size: 20px;
+}
+
+.unmatched-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+  margin-top: 20px;
+  padding-top: 18px;
+  border-top: 1px solid #222d43;
+}
+
+.status-pill.idle {
+  color: #b9c8ff;
+  background: #1c2540;
+  border-color: #36456c;
+}
+

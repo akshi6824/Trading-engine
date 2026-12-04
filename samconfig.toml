@@ -1,0 +1,14 @@
+version = 0.1
+
+[default.deploy.parameters]
+stack_name = "tradex-double-auction"
+resolve_s3 = true
+s3_prefix = "tradex-double-auction"
+region = "us-east-1"
+confirm_changeset = true
+capabilities = "CAPABILITY_IAM"
+parameter_overrides = "LabRoleArn=\"arn:aws:iam::339713098793:role/LabRole\" AllowedOrigins=\"http://localhost:5173,http://tradex-frontend-339713098793-us-east-1.s3-website-us-east-1.amazonaws.com\" SealedOrderBook=\"true\""
+image_repositories = []
+
+[default.global.parameters]
+region = "us-east-1"
