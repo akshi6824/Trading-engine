@@ -1,0 +1,256 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Transform: AWS::Serverless-2016-10-31
+Description: >
+  TRADEX Double Auction Exchange - Serverless AWS Backend
+  (API Gateway HTTP API, Python 3.13 Lambdas, DynamoDB, SQS 300s Delay Queue, Cognito)
+
+Parameters:
+  LabRoleArn:
+    Type: String
+    Default: "arn:aws:iam::339713098793:role/LabRole"
+    Description: Pre-existing AWS Academy Learner Lab execution role ARN for Lambda functions.
+  AllowedOrigins:
+    Type: String
+    Default: "http://localhost:5173"
+    Description: Comma-separated CORS allowed origins (add your S3 website URL in Phase 6).
+  SealedOrderBook:
+    Type: String
+    Default: "true"
+    AllowedValues: ["true", "false"]
+    Description: Whether submitted bids/asks stay hidden until the auction completes.
+
+Globals:
+  Function:
+    Runtime: python3.13
+    CodeUri: .
+    Timeout: 15
+    MemorySize: 256
+    Environment:
+      Variables:
+        TABLE_NAME: !Ref ExchangeDataTable
+        QUEUE_URL: !Ref ExchangeFinalizeQueue
+        ORGANIZER_GROUP: "Organizers"
+        SEALED_ORDER_BOOK: !Ref SealedOrderBook
+
+Resources:
+  ExchangeDataTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: ExchangeData
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: PK
+          AttributeType: S
+        - AttributeName: SK
+          AttributeType: S
+      KeySchema:
+        - AttributeName: PK
+          KeyType: HASH
+        - AttributeName: SK
+          KeyType: RANGE
+
+  ExchangeFinalizeDLQ:
+    Type: AWS::SQS::Queue
+    Properties:
+      QueueName: ExchangeFinalizeDLQ
+      MessageRetentionPeriod: 1209600
+
+  ExchangeFinalizeQueue:
+    Type: AWS::SQS::Queue
+    Properties:
+      QueueName: ExchangeFinalizeQueue
+      DelaySeconds: 300
+      VisibilityTimeout: 180
+      RedrivePolicy:
+        deadLetterTargetArn: !GetAtt ExchangeFinalizeDLQ.Arn
+        maxReceiveCount: 3
+
+  TradexUserPool:
+    Type: AWS::Cognito::UserPool
+    Properties:
+      UserPoolName: tradex-user-pool
+      UsernameAttributes:
+        - email
+      AutoVerifiedAttributes:
+        - email
+      MfaConfiguration: "OFF"
+      Policies:
+        PasswordPolicy:
+          MinimumLength: 8
+          RequireLowercase: true
+          RequireNumbers: true
+          RequireSymbols: true
+          RequireUppercase: true
+
+  TradexUserPoolClient:
+    Type: AWS::Cognito::UserPoolClient
+    Properties:
+      ClientName: tradex-web-client
+      UserPoolId: !Ref TradexUserPool
+      GenerateSecret: false
+      ExplicitAuthFlows:
+        - ALLOW_USER_PASSWORD_AUTH
+        - ALLOW_USER_SRP_AUTH
+        - ALLOW_REFRESH_TOKEN_AUTH
+
+  OrganizersGroup:
+    Type: AWS::Cognito::UserPoolGroup
+    Properties:
+      GroupName: Organizers
+      Description: Authorized auction organizers who can start rounds.
+      UserPoolId: !Ref TradexUserPool
+
+  TradexHttpApi:
+    Type: AWS::Serverless::HttpApi
+    Properties:
+      StageName: "$default"
+      CorsConfiguration:
+        AllowOrigins: !Split [",", !Ref AllowedOrigins]
+        AllowMethods:
+          - GET
+          - POST
+          - OPTIONS
+        AllowHeaders:
+          - Authorization
+          - Content-Type
+      Auth:
+        DefaultAuthorizer: CognitoJwtAuthorizer
+        Authorizers:
+          CognitoJwtAuthorizer:
+            IdentitySource: "$request.header.Authorization"
+            JwtConfiguration:
+              issuer: !Sub "https://cognito-idp.${AWS::Region}.amazonaws.com/${TradexUserPool}"
+              audience:
+                - !Ref TradexUserPoolClient
+
+  AuctionFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: tradex-auction-handler
+      Handler: Backend.App.auction_handler
+      Role: !Ref LabRoleArn
+      Events:
+        GetCurrentAuction:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref TradexHttpApi
+            Path: /auction/current
+            Method: GET
+        StartAuction:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref TradexHttpApi
+            Path: /auction/start
+            Method: POST
+
+  OrderFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: tradex-order-handler
+      Handler: Backend.App.order_handler
+      Role: !Ref LabRoleArn
+      Events:
+        SubmitOrder:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref TradexHttpApi
+            Path: /auction/submit-order
+            Method: POST
+
+  ReadFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: tradex-read-handler
+      Handler: Backend.App.read_handler
+      Role: !Ref LabRoleArn
+      Events:
+        GetOrderBook:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref TradexHttpApi
+            Path: /auction/order-book
+            Method: GET
+        GetResults:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref TradexHttpApi
+            Path: /auction/results
+            Method: GET
+        GetHistory:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref TradexHttpApi
+            Path: /auction/history
+            Method: GET
+
+  FinalizeFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: tradex-finalize-handler
+      Handler: Backend.finalize_handler.lambda_handler
+      Role: !Ref LabRoleArn
+      Timeout: 30
+      Events:
+        FinalizeQueueEvent:
+          Type: SQS
+          Properties:
+            Queue: !GetAtt ExchangeFinalizeQueue.Arn
+            BatchSize: 1
+
+  FinalizeErrorsAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: tradex-finalize-errors
+      AlarmDescription: Triggers if the auction finalizer Lambda records any error.
+      Namespace: AWS/Lambda
+      MetricName: Errors
+      Dimensions:
+        - Name: FunctionName
+          Value: !Ref FinalizeFunction
+      Statistic: Sum
+      Period: 60
+      EvaluationPeriods: 1
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+
+  DLQMessagesAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: tradex-finalize-dlq-messages
+      AlarmDescription: Triggers if any failed finalization message lands in the DLQ.
+      Namespace: AWS/SQS
+      MetricName: ApproximateNumberOfMessagesVisible
+      Dimensions:
+        - Name: QueueName
+          Value: !GetAtt ExchangeFinalizeDLQ.QueueName
+      Statistic: Maximum
+      Period: 60
+      EvaluationPeriods: 1
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+
+Outputs:
+  ApiUrl:
+    Description: Base HTTPS URL for the API Gateway HTTP API
+    Value: !Sub "https://${TradexHttpApi}.execute-api.${AWS::Region}.amazonaws.com"
+  UserPoolId:
+    Description: Cognito User Pool ID
+    Value: !Ref TradexUserPool
+  UserPoolClientId:
+    Description: Cognito Public App Client ID
+    Value: !Ref TradexUserPoolClient
+  CognitoIssuerUrl:
+    Description: Cognito JWT Issuer URL
+    Value: !Sub "https://cognito-idp.${AWS::Region}.amazonaws.com/${TradexUserPool}"
+  TableName:
+    Description: DynamoDB table name
+    Value: !Ref ExchangeDataTable
+  QueueUrl:
+    Description: SQS Delay Queue URL
+    Value: !Ref ExchangeFinalizeQueue
+  DlqUrl:
+    Description: SQS Dead-Letter Queue URL
+    Value: !Ref ExchangeFinalizeDLQ
+

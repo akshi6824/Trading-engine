@@ -1,0 +1,13 @@
+Frontend/
+Tests/
+.git/
+.github/
+.aws-sam/
+.venv/
+venv/
+*.docx
+*.md
+.gitignore
+.samignore
+samconfig.toml
+
